@@ -1,4 +1,5 @@
 export const ADMIN_EMAIL = 'koseiarimacoder@gmail.com'
+export const ADMIN_NAME = 'Zyaevon'
 
 export const CAT_HUE = {
   'Tech': 215,

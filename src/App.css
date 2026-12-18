@@ -110,6 +110,13 @@ header {
   -webkit-text-fill-color: transparent;
 }
 
+.logo-img {
+  height: 40px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
 nav.links {
   display: flex;
   gap: 26px;
@@ -1037,6 +1044,10 @@ dialog textarea:focus {
    Responsive Adaptations
    ========================================================================== */
 @media (max-width: 780px) {
+  .logo-img {
+    height: 32px;
+  }
+
   nav.links {
     display: none;
     position: absolute;
@@ -1063,7 +1074,7 @@ dialog textarea:focus {
     display: block;
   }
 
-  .nav > .btn.solid {
+  .nav > .btn {
     display: none;
   }
 

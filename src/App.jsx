@@ -13,6 +13,7 @@ import Footer from './components/Footer'
 import RegistrationModal from './components/RegistrationModal'
 import OrganizerModal from './components/OrganizerModal'
 import AdminModal from './components/AdminModal'
+import UserDashboard from './components/dashboard/UserDashboard'
 import Toast from './components/Toast'
 
 export default function App() {
@@ -40,6 +41,7 @@ export default function App() {
 
   // Modals state
   const [regModal, setRegModal] = useState({ isOpen: false, event: null, mode: 'attend' })
+  const [userModalOpen, setUserModalOpen] = useState(false)
   const [orgModalOpen, setOrgModalOpen] = useState(false)
   const [adminModalOpen, setAdminModalOpen] = useState(false)
 
@@ -244,7 +246,10 @@ export default function App() {
 
   return (
     <>
-      <Navbar onOpenOrgModal={() => setOrgModalOpen(true)} />
+      <Navbar
+        onOpenOrgModal={() => setOrgModalOpen(true)}
+        onOpenUserModal={() => setUserModalOpen(true)}
+      />
 
       <main id="top">
         <Hero />
@@ -274,6 +279,7 @@ export default function App() {
         <RolesSection
           onShowVolunteers={handleShowVolunteers}
           onOpenOrgModal={() => setOrgModalOpen(true)}
+          onOpenUserModal={() => setUserModalOpen(true)}
         />
       </main>
 
@@ -287,6 +293,17 @@ export default function App() {
           event={regModal.event}
           initialMode={regModal.mode}
           onSuccess={handleRegistrationSuccess}
+          showToast={showToast}
+        />
+      )}
+
+      {userModalOpen && (
+        <UserDashboard
+          isOpen={userModalOpen}
+          onClose={() => setUserModalOpen(false)}
+          events={events}
+          onOpenRegister={handleOpenRegister}
+          onOpenVolunteer={handleOpenVolunteer}
           showToast={showToast}
         />
       )}

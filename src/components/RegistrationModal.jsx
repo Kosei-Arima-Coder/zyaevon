@@ -99,6 +99,19 @@ export default function RegistrationModal({
           return
         }
 
+        try {
+          // Store in sessionStorage only for the active session to protect user privacy on shared devices
+          sessionStorage.setItem('zx_session_email', trimmedEmail)
+          if (trimmedName) sessionStorage.setItem('zx_session_name', trimmedName)
+          if (trimmedCollege) sessionStorage.setItem('zx_session_college', trimmedCollege)
+          // Clean up legacy localStorage keys to harden privacy
+          localStorage.removeItem('zx_student_email')
+          localStorage.removeItem('zx_student_name')
+          localStorage.removeItem('zx_student_college')
+        } catch {
+          // ignore storage error
+        }
+
         showToast(mode === 'attend' ? `Registered for ${event.title}` : `Application sent for ${event.title}`)
         onSuccess(event, mode)
         handleClose()

@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import logoImg from '../assets/logo.png.jpeg'
 
-export default function Navbar({ onOpenOrgModal }) {
+export default function Navbar({ onOpenOrgModal, onOpenUserModal }) {
   const [menuOpen, setMenuOpen] = useState(false)
 
   const handleLinkClick = () => {
@@ -10,8 +11,9 @@ export default function Navbar({ onOpenOrgModal }) {
   return (
     <header>
       <div className="wrap nav">
-        <a className="logo chrome" href="#top" aria-label="ZYNOVEX home">
-          ZYNOVEX
+        <a className="logo" href="#top" aria-label="Zyaevon home">
+          <img className="logo-img" src={logoImg} alt="Zyaevon" />
+          <span className="chrome">Zyaevon</span>
         </a>
 
         <button
@@ -28,9 +30,20 @@ export default function Navbar({ onOpenOrgModal }) {
         <nav className={'links' + (menuOpen ? ' open' : '')} aria-label="Main" onClick={handleLinkClick}>
           <a href="#discover">Discover events</a>
           <a href="#volunteer">Volunteer</a>
+          <a href="#user" onClick={(e) => { e.preventDefault(); onOpenUserModal && onOpenUserModal(); }}>
+            Student Portal
+          </a>
           <a href="#organizers">For organizers</a>
           <a href="#admin">Verified organizers</a>
         </nav>
+
+        <button
+          className="btn"
+          type="button"
+          onClick={onOpenUserModal}
+        >
+          Student Portal
+        </button>
 
         <button
           className="btn solid"

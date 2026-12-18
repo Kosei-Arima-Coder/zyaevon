@@ -19,7 +19,7 @@ export default function Hero() {
       <div className="scene" aria-hidden="true"></div>
 
       <div className="wrap">
-        <h1 className="chrome">ZYNOVEX</h1>
+        <h1 className="chrome">Zyaevon</h1>
         <p className="eyebrow">
           DISCOVER <i>·</i> REGISTER <i>·</i> VOLUNTEER
         </p>

@@ -1,10 +1,10 @@
-export default function RolesSection({ onShowVolunteers, onOpenOrgModal }) {
+export default function RolesSection({ onShowVolunteers, onOpenOrgModal, onOpenUserModal }) {
   return (
     <section className="roles" id="volunteer">
       <div className="wrap">
         <h2 className="chrome">Built for both sides of an event</h2>
         <p className="sub">
-          Posters are easy to find anywhere. Running the event and showing up for it is the hard part, so that’s what ZYNOVEX handles.
+          Posters are easy to find anywhere. Running the event and showing up for it is the hard part, so that’s what Zyaevon handles.
         </p>
 
         <div className="cols">
@@ -16,9 +16,16 @@ export default function RolesSection({ onShowVolunteers, onOpenOrgModal }) {
               <li>See how many seats are left</li>
               <li>Get reminders before the event</li>
             </ul>
-            <a className="btn" href="#discover">
-              Browse events
-            </a>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <a className="btn" href="#discover">
+                Browse events
+              </a>
+              {onOpenUserModal && (
+                <button className="btn" type="button" onClick={onOpenUserModal}>
+                  My tickets
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="col" id="vol">
@@ -29,13 +36,24 @@ export default function RolesSection({ onShowVolunteers, onOpenOrgModal }) {
               <li>Required headcount shown on every event</li>
               <li>Track your applications and hours</li>
             </ul>
-            <button
-              className="btn"
-              type="button"
-              onClick={onShowVolunteers}
-            >
-              Show events needing volunteers
-            </button>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                className="btn"
+                type="button"
+                onClick={onShowVolunteers}
+              >
+                Show events needing volunteers
+              </button>
+              {onOpenUserModal && (
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={onOpenUserModal}
+                >
+                  Track applications
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="col" id="organizers">

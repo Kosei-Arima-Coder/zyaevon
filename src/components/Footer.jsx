@@ -3,7 +3,7 @@ export default function Footer({ onOpenAdminModal }) {
     <footer id="admin">
       <div className="wrap">
         <span className="chrome" style={{ font: '400 15px var(--display)', letterSpacing: '0.25em' }}>
-          ZYNOVEX
+          Zyaevon
         </span>
         <span>
           Every organizer is verified and every event is approved by our team before it goes live.
