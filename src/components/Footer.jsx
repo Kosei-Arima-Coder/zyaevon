@@ -10,13 +10,9 @@ export default function Footer({ onOpenAdminModal }) {
         </span>
         <span>Bengaluru, India</span>
         <span className="contact">
-          <a href="mailto:zynovexx@gmail.com">zynovexx@gmail.com</a>
+          <a href="mailto:zyaevon7@gmail.com">zyaevon7@gmail.com</a>
           {' · '}
-          <a href="https://www.instagram.com/_zynovexx" target="_blank" rel="noopener noreferrer">
-            Instagram
-          </a>
-          {' · '}
-          <a href="https://www.linkedin.com/company/zynovexx/" target="_blank" rel="noopener noreferrer">
+          <a href="https://www.linkedin.com/company/zyaevon/" target="_blank" rel="noopener noreferrer">
             LinkedIn
           </a>
         </span>
