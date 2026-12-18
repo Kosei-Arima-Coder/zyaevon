@@ -1,4 +1,4 @@
-﻿name: Deploy ZYNOVEX to GitHub Pages
+﻿name: Deploy Zyaevon to GitHub Pages
 on:
   push:
     branches: [main]
