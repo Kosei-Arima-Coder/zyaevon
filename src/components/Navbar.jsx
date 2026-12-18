@@ -34,7 +34,7 @@ export default function Navbar({ onOpenOrgModal, onOpenUserModal }) {
             Student Portal
           </a>
           <a href="#organizers">For organizers</a>
-          <a href="#admin">Verified organizers</a>
+          <a href="#verified-organizers">Verified organizers</a>
         </nav>
 
         <button

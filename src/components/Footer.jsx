@@ -1,6 +1,6 @@
-export default function Footer({ onOpenAdminModal }) {
+export default function Footer() {
   return (
-    <footer id="admin">
+    <footer id="verified-organizers">
       <div className="wrap">
         <span className="chrome" style={{ font: '400 15px var(--display)', letterSpacing: '0.25em' }}>
           Zyaevon
@@ -16,14 +16,6 @@ export default function Footer({ onOpenAdminModal }) {
             LinkedIn
           </a>
         </span>
-        <button
-          className="olink"
-          id="adminBtn"
-          type="button"
-          onClick={onOpenAdminModal}
-        >
-          Admin
-        </button>
       </div>
     </footer>
   )

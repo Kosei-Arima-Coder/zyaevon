@@ -4,6 +4,7 @@ import { CAT_HUE, CAT_LIST, BLR } from '../../lib/constants'
 import { to12, to24, exportCsv, parseRoles, compressImage } from '../../lib/utils'
 import DashboardLayout from './DashboardLayout'
 import PaymentComingSoon from './PaymentComingSoon'
+import PasswordRecoveryFlow from './PasswordRecoveryFlow'
 import {
   LayoutDashboard,
   Building,
@@ -30,7 +31,7 @@ export default function OrganizerDashboard({
   onEventsChanged,
 }) {
   const [activeNav, setActiveNav] = useState('overview')
-  const [view, setView] = useState('loading') // 'loading' | 'login' | 'signup' | 'forgot' | 'reset' | 'dash'
+  const [view, setView] = useState('loading') // 'loading' | 'login' | 'signup' | 'forgot' | 'dash'
   const [user, setUser] = useState(null)
   const [org, setOrg] = useState(null)
   const [myEvents, setMyEvents] = useState([])
@@ -296,30 +297,6 @@ export default function OrganizerDashboard({
       }
     } catch {
       setStatusMsg('Signup failed. Please try again.')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  const handleForgot = async (e) => {
-    e.preventDefault()
-    if (!/\S+@\S+\.\S+/.test(authMail.trim())) {
-      setStatusMsg('Type your email in the box, then click Send reset link')
-      return
-    }
-    setSubmitting(true)
-    setStatusMsg('')
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(authMail.trim(), {
-        redirectTo: window.location.origin + window.location.pathname,
-      })
-      if (error) {
-        setStatusMsg('Could not send the email. Please try again in a few minutes')
-      } else {
-        setStatusMsg('If that email has an account, a reset link is on its way. Check your inbox and spam folder.', true)
-      }
-    } catch {
-      setStatusMsg('Failed to process password reset request')
     } finally {
       setSubmitting(false)
     }
@@ -752,16 +729,7 @@ export default function OrganizerDashboard({
                 </div>
 
                 <div className="dash-form-group">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label className="dash-label">Password</label>
-                    <button
-                      type="button"
-                      style={{ background: 'none', border: 'none', color: 'var(--brand-gold)', fontSize: 11, cursor: 'pointer' }}
-                      onClick={() => { setView('forgot'); setStatusMsg(''); }}
-                    >
-                      Forgot password?
-                    </button>
-                  </div>
+                  <label className="dash-label">Password</label>
                   <input
                     type="password"
                     className="dash-input"
@@ -770,6 +738,23 @@ export default function OrganizerDashboard({
                     onChange={(e) => setAuthPass(e.target.value)}
                     required
                   />
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+                    <button
+                      type="button"
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: 'var(--brand-gold)',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        padding: '2px 0',
+                        cursor: 'pointer',
+                      }}
+                      onClick={() => { setView('forgot'); setStatusMsg(''); }}
+                    >
+                      Forgot Password?
+                    </button>
+                  </div>
                 </div>
 
                 <button
@@ -855,38 +840,22 @@ export default function OrganizerDashboard({
             )}
 
             {view === 'forgot' && (
-              <form onSubmit={handleForgot}>
-                <div className="dash-form-group">
-                  <label className="dash-label">Your Registered Email</label>
-                  <input
-                    type="email"
-                    className="dash-input"
-                    placeholder="organizer@domain.com"
-                    value={authMail}
-                    onChange={(e) => setAuthMail(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="dash-btn dash-btn-primary"
-                  style={{ width: '100%', marginTop: 8 }}
-                  disabled={submitting}
-                >
-                  {submitting ? 'Sending...' : 'Send Password Reset Link'}
-                </button>
-
-                <div style={{ textAlign: 'center', marginTop: 16, fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  <button
-                    type="button"
-                    style={{ background: 'none', border: 'none', color: 'var(--brand-silver)', cursor: 'pointer' }}
-                    onClick={() => { setView('login'); setStatusMsg(''); }}
-                  >
-                    Back to Sign In
-                  </button>
-                </div>
-              </form>
+              <PasswordRecoveryFlow
+                role="organizer"
+                initialEmail={authMail}
+                minPasswordLength={8}
+                onComplete={(recoveredEmail) => {
+                  if (recoveredEmail) setAuthMail(recoveredEmail)
+                  setAuthPass('')
+                  setStatusMsg('')
+                  setView('login')
+                }}
+                onCancel={() => {
+                  setStatusMsg('')
+                  setView('login')
+                }}
+                showToast={showToast}
+              />
             )}
           </div>
         </div>

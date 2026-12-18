@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import { Routes, Route, useNavigate } from 'react-router-dom'
 import './App.css'
 import { supabase } from './lib/supabase'
 import { DEFAULT_EVENTS } from './lib/constants'
@@ -17,6 +18,7 @@ import UserDashboard from './components/dashboard/UserDashboard'
 import Toast from './components/Toast'
 
 export default function App() {
+  const navigate = useNavigate()
   const [events, setEvents] = useState(() => {
     try {
       const cached = localStorage.getItem('zx_cache')
@@ -43,7 +45,6 @@ export default function App() {
   const [regModal, setRegModal] = useState({ isOpen: false, event: null, mode: 'attend' })
   const [userModalOpen, setUserModalOpen] = useState(false)
   const [orgModalOpen, setOrgModalOpen] = useState(false)
-  const [adminModalOpen, setAdminModalOpen] = useState(false)
 
   // Toast state
   const [toast, setToast] = useState({ message: '', isVisible: false })
@@ -173,21 +174,6 @@ export default function App() {
 
     fetchOnMount()
 
-    if (supabase) {
-      const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
-        if (event === 'PASSWORD_RECOVERY') {
-          setOrgModalOpen(true)
-        }
-      })
-
-      return () => {
-        active = false
-        if (authListener && authListener.subscription) {
-          authListener.subscription.unsubscribe()
-        }
-      }
-    }
-
     return () => {
       active = false
     }
@@ -244,7 +230,7 @@ export default function App() {
     }
   }
 
-  return (
+  const publicPage = (
     <>
       <Navbar
         onOpenOrgModal={() => setOrgModalOpen(true)}
@@ -283,7 +269,7 @@ export default function App() {
         />
       </main>
 
-      <Footer onOpenAdminModal={() => setAdminModalOpen(true)} />
+      <Footer />
 
       {regModal.isOpen && regModal.event && (
         <RegistrationModal
@@ -317,15 +303,26 @@ export default function App() {
         />
       )}
 
-      {adminModalOpen && (
-        <AdminModal
-          isOpen={adminModalOpen}
-          onClose={() => setAdminModalOpen(false)}
-          showToast={showToast}
-        />
-      )}
-
       <Toast message={toast.message} isVisible={toast.isVisible} />
     </>
+  )
+
+  return (
+    <Routes>
+      <Route
+        path="/admin"
+        element={
+          <>
+            <AdminModal
+              isOpen={true}
+              onClose={() => navigate('/', { replace: true })}
+              showToast={showToast}
+            />
+            <Toast message={toast.message} isVisible={toast.isVisible} />
+          </>
+        }
+      />
+      <Route path="*" element={publicPage} />
+    </Routes>
   )
 }

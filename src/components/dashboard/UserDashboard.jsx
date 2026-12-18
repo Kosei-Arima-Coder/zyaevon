@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import DashboardLayout from './DashboardLayout'
 import PaymentComingSoon from './PaymentComingSoon'
+import PasswordRecoveryFlow from './PasswordRecoveryFlow'
 import {
   LayoutDashboard,
   User as UserIcon,
@@ -34,6 +35,8 @@ export default function UserDashboard({
 
   // Auth / Identification form state (Verified Supabase Authentication)
   const [authMode, setAuthMode] = useState('otp') // 'otp' | 'login' | 'signup'
+  const [showRecovery, setShowRecovery] = useState(false)
+  const recoveryActiveRef = useRef(false)
   const [otpSent, setOtpSent] = useState(false)
   const [otpToken, setOtpToken] = useState('')
   const [inputEmail, setInputEmail] = useState('')
@@ -132,6 +135,7 @@ export default function UserDashboard({
     checkAuth()
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (recoveryActiveRef.current) return
       if (session?.user) {
         const u = session.user
         setUser(u)
@@ -399,246 +403,293 @@ export default function UserDashboard({
               </p>
             </div>
 
-            {/* Mode Switcher */}
-            <div
-              style={{
-                display: 'flex',
-                background: 'var(--bg-secondary)',
-                padding: 4,
-                borderRadius: 8,
-                marginBottom: 20,
-                border: '1px solid var(--border-default)',
-              }}
-            >
-              <button
-                type="button"
-                style={{
-                  flex: 1,
-                  padding: '7px 0',
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  borderRadius: 6,
-                  border: 'none',
-                  background: authMode === 'otp' ? 'var(--bg-card)' : 'transparent',
-                  color: authMode === 'otp' ? 'var(--brand-gold)' : 'var(--text-muted)',
-                  cursor: 'pointer',
+            {showRecovery ? (
+              <PasswordRecoveryFlow
+                role="user"
+                initialEmail={inputEmail}
+                minPasswordLength={6}
+                onRecoverySessionChange={(active) => {
+                  recoveryActiveRef.current = active
                 }}
-                onClick={() => { setAuthMode('otp'); setAuthError(''); setOtpSent(false); }}
-              >
-                One-Time Code / Link
-              </button>
-              <button
-                type="button"
-                style={{
-                  flex: 1,
-                  padding: '7px 0',
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  borderRadius: 6,
-                  border: 'none',
-                  background: authMode === 'login' ? 'var(--bg-card)' : 'transparent',
-                  color: authMode === 'login' ? 'var(--brand-gold)' : 'var(--text-muted)',
-                  cursor: 'pointer',
+                onComplete={(recoveredEmail) => {
+                  recoveryActiveRef.current = false
+                  setShowRecovery(false)
+                  setAuthMode('login')
+                  if (recoveredEmail) setInputEmail(recoveredEmail)
+                  setInputPass('')
+                  setAuthError('')
                 }}
-                onClick={() => { setAuthMode('login'); setAuthError(''); }}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                style={{
-                  flex: 1,
-                  padding: '7px 0',
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  borderRadius: 6,
-                  border: 'none',
-                  background: authMode === 'signup' ? 'var(--bg-card)' : 'transparent',
-                  color: authMode === 'signup' ? 'var(--brand-gold)' : 'var(--text-muted)',
-                  cursor: 'pointer',
+                onCancel={() => {
+                  recoveryActiveRef.current = false
+                  setShowRecovery(false)
+                  setAuthError('')
                 }}
-                onClick={() => { setAuthMode('signup'); setAuthError(''); }}
-              >
-                Create Account
-              </button>
-            </div>
-
-            {authError && (
-              <div
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: 6,
-                  background: 'rgba(220,84,84,0.15)',
-                  border: '1px solid var(--danger)',
-                  color: 'var(--danger)',
-                  fontSize: 12.5,
-                  marginBottom: 16,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                }}
-              >
-                <AlertCircle size={15} />
-                <span>{authError}</span>
-              </div>
-            )}
-
-            {authMode === 'otp' ? (
-              !otpSent ? (
-                <form onSubmit={handleSendOtp}>
-                  <div className="dash-form-group">
-                    <label className="dash-label">Your Email Address</label>
-                    <input
-                      type="email"
-                      className="dash-input"
-                      placeholder="e.g. rahul.sharma@gmail.com"
-                      value={inputEmail}
-                      onChange={(e) => setInputEmail(e.target.value)}
-                      required
-                    />
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                      We will send a secure verification code / magic link to verify your identity.
-                    </span>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="dash-btn dash-btn-primary"
-                    style={{ width: '100%', marginTop: 8 }}
-                    disabled={authLoading}
-                  >
-                    {authLoading ? 'Sending Code...' : 'Send Verification Code'}
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleVerifyOtp}>
-                  <div className="dash-form-group">
-                    <label className="dash-label">Enter 6-Digit Code</label>
-                    <input
-                      type="text"
-                      className="dash-input"
-                      placeholder="e.g. 123456"
-                      value={otpToken}
-                      onChange={(e) => setOtpToken(e.target.value)}
-                      required
-                      autoFocus
-                    />
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                      Check your email inbox or spam folder for the code sent to {inputEmail}.
-                    </span>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="dash-btn dash-btn-primary"
-                    style={{ width: '100%', marginTop: 8 }}
-                    disabled={authLoading}
-                  >
-                    {authLoading ? 'Verifying...' : 'Verify Code & Sign In'}
-                  </button>
-
+                showToast={showToast}
+              />
+            ) : (
+              <>
+                {/* Mode Switcher */}
+                <div
+                  style={{
+                    display: 'flex',
+                    background: 'var(--bg-secondary)',
+                    padding: 4,
+                    borderRadius: 8,
+                    marginBottom: 20,
+                    border: '1px solid var(--border-default)',
+                  }}
+                >
                   <button
                     type="button"
-                    className="dash-btn dash-btn-secondary"
-                    style={{ width: '100%', marginTop: 8 }}
-                    onClick={() => setOtpSent(false)}
+                    style={{
+                      flex: 1,
+                      padding: '7px 0',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      borderRadius: 6,
+                      border: 'none',
+                      background: authMode === 'otp' ? 'var(--bg-card)' : 'transparent',
+                      color: authMode === 'otp' ? 'var(--brand-gold)' : 'var(--text-muted)',
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => { setAuthMode('otp'); setAuthError(''); setOtpSent(false); }}
                   >
-                    Change Email
+                    One-Time Code / Link
                   </button>
-                </form>
-              )
-            ) : authMode === 'login' ? (
-              <form onSubmit={handlePasswordLogin}>
-                <div className="dash-form-group">
-                  <label className="dash-label">Email Address</label>
-                  <input
-                    type="email"
-                    className="dash-input"
-                    placeholder="name@domain.com"
-                    value={inputEmail}
-                    onChange={(e) => setInputEmail(e.target.value)}
-                    required
-                  />
+                  <button
+                    type="button"
+                    style={{
+                      flex: 1,
+                      padding: '7px 0',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      borderRadius: 6,
+                      border: 'none',
+                      background: authMode === 'login' ? 'var(--bg-card)' : 'transparent',
+                      color: authMode === 'login' ? 'var(--brand-gold)' : 'var(--text-muted)',
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => { setAuthMode('login'); setAuthError(''); }}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    style={{
+                      flex: 1,
+                      padding: '7px 0',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      borderRadius: 6,
+                      border: 'none',
+                      background: authMode === 'signup' ? 'var(--bg-card)' : 'transparent',
+                      color: authMode === 'signup' ? 'var(--brand-gold)' : 'var(--text-muted)',
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => { setAuthMode('signup'); setAuthError(''); }}
+                  >
+                    Create Account
+                  </button>
                 </div>
 
-                <div className="dash-form-group">
-                  <label className="dash-label">Password</label>
-                  <input
-                    type="password"
-                    className="dash-input"
-                    placeholder="Enter your password"
-                    value={inputPass}
-                    onChange={(e) => setInputPass(e.target.value)}
-                    required
-                  />
-                </div>
+                {authError && (
+                  <div
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 6,
+                      background: 'rgba(220,84,84,0.15)',
+                      border: '1px solid var(--danger)',
+                      color: 'var(--danger)',
+                      fontSize: 12.5,
+                      marginBottom: 16,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <AlertCircle size={15} />
+                    <span>{authError}</span>
+                  </div>
+                )}
 
-                <button
-                  type="submit"
-                  className="dash-btn dash-btn-primary"
-                  style={{ width: '100%', marginTop: 8 }}
-                  disabled={authLoading}
-                >
-                  {authLoading ? 'Signing in...' : 'Sign In'}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handlePasswordSignup}>
-                <div className="dash-form-group">
-                  <label className="dash-label">Email Address *</label>
-                  <input
-                    type="email"
-                    className="dash-input"
-                    placeholder="name@domain.com"
-                    value={inputEmail}
-                    onChange={(e) => setInputEmail(e.target.value)}
-                    required
-                  />
-                </div>
+                {authMode === 'otp' ? (
+                  !otpSent ? (
+                    <form onSubmit={handleSendOtp}>
+                      <div className="dash-form-group">
+                        <label className="dash-label">Your Email Address</label>
+                        <input
+                          type="email"
+                          className="dash-input"
+                          placeholder="e.g. rahul.sharma@gmail.com"
+                          value={inputEmail}
+                          onChange={(e) => setInputEmail(e.target.value)}
+                          required
+                        />
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                          We will send a secure verification code / magic link to verify your identity.
+                        </span>
+                      </div>
 
-                <div className="dash-form-group">
-                  <label className="dash-label">Password (Min 6 chars) *</label>
-                  <input
-                    type="password"
-                    className="dash-input"
-                    placeholder="Create a strong password"
-                    value={inputPass}
-                    onChange={(e) => setInputPass(e.target.value)}
-                    required
-                  />
-                </div>
+                      <button
+                        type="submit"
+                        className="dash-btn dash-btn-primary"
+                        style={{ width: '100%', marginTop: 8 }}
+                        disabled={authLoading}
+                      >
+                        {authLoading ? 'Sending Code...' : 'Send Verification Code'}
+                      </button>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleVerifyOtp}>
+                      <div className="dash-form-group">
+                        <label className="dash-label">Enter 6-Digit Code</label>
+                        <input
+                          type="text"
+                          className="dash-input"
+                          placeholder="e.g. 123456"
+                          value={otpToken}
+                          onChange={(e) => setOtpToken(e.target.value)}
+                          required
+                          autoFocus
+                        />
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                          Check your email inbox or spam folder for the code sent to {inputEmail}.
+                        </span>
+                      </div>
 
-                <div className="dash-form-group">
-                  <label className="dash-label">Full Name (Optional)</label>
-                  <input
-                    type="text"
-                    className="dash-input"
-                    placeholder="e.g. Rahul Sharma"
-                    value={inputName}
-                    onChange={(e) => setInputName(e.target.value)}
-                  />
-                </div>
+                      <button
+                        type="submit"
+                        className="dash-btn dash-btn-primary"
+                        style={{ width: '100%', marginTop: 8 }}
+                        disabled={authLoading}
+                      >
+                        {authLoading ? 'Verifying...' : 'Verify Code & Sign In'}
+                      </button>
 
-                <div className="dash-form-group">
-                  <label className="dash-label">College / Institution (Optional)</label>
-                  <input
-                    type="text"
-                    className="dash-input"
-                    placeholder="e.g. RV College of Engineering"
-                    value={inputCollege}
-                    onChange={(e) => setInputCollege(e.target.value)}
-                  />
-                </div>
+                      <button
+                        type="button"
+                        className="dash-btn dash-btn-secondary"
+                        style={{ width: '100%', marginTop: 8 }}
+                        onClick={() => setOtpSent(false)}
+                      >
+                        Change Email
+                      </button>
+                    </form>
+                  )
+                ) : authMode === 'login' ? (
+                  <form onSubmit={handlePasswordLogin}>
+                    <div className="dash-form-group">
+                      <label className="dash-label">Email Address</label>
+                      <input
+                        type="email"
+                        className="dash-input"
+                        placeholder="name@domain.com"
+                        value={inputEmail}
+                        onChange={(e) => setInputEmail(e.target.value)}
+                        required
+                      />
+                    </div>
 
-                <button
-                  type="submit"
-                  className="dash-btn dash-btn-primary"
-                  style={{ width: '100%', marginTop: 8 }}
-                  disabled={authLoading}
-                >
-                  {authLoading ? 'Creating Account...' : 'Create Student Account'}
-                </button>
-              </form>
+                    <div className="dash-form-group">
+                      <label className="dash-label">Password</label>
+                      <input
+                        type="password"
+                        className="dash-input"
+                        placeholder="Enter your password"
+                        value={inputPass}
+                        onChange={(e) => setInputPass(e.target.value)}
+                        required
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+                        <button
+                          type="button"
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: 'var(--brand-gold)',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            padding: '2px 0',
+                            cursor: 'pointer',
+                          }}
+                          onClick={() => {
+                            setAuthError('')
+                            setShowRecovery(true)
+                          }}
+                        >
+                          Forgot Password?
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="dash-btn dash-btn-primary"
+                      style={{ width: '100%', marginTop: 8 }}
+                      disabled={authLoading}
+                    >
+                      {authLoading ? 'Signing in...' : 'Sign In'}
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handlePasswordSignup}>
+                    <div className="dash-form-group">
+                      <label className="dash-label">Email Address *</label>
+                      <input
+                        type="email"
+                        className="dash-input"
+                        placeholder="name@domain.com"
+                        value={inputEmail}
+                        onChange={(e) => setInputEmail(e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="dash-form-group">
+                      <label className="dash-label">Password (Min 6 chars) *</label>
+                      <input
+                        type="password"
+                        className="dash-input"
+                        placeholder="Create a strong password"
+                        value={inputPass}
+                        onChange={(e) => setInputPass(e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="dash-form-group">
+                      <label className="dash-label">Full Name (Optional)</label>
+                      <input
+                        type="text"
+                        className="dash-input"
+                        placeholder="e.g. Rahul Sharma"
+                        value={inputName}
+                        onChange={(e) => setInputName(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="dash-form-group">
+                      <label className="dash-label">College / Institution (Optional)</label>
+                      <input
+                        type="text"
+                        className="dash-input"
+                        placeholder="e.g. RV College of Engineering"
+                        value={inputCollege}
+                        onChange={(e) => setInputCollege(e.target.value)}
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="dash-btn dash-btn-primary"
+                      style={{ width: '100%', marginTop: 8 }}
+                      disabled={authLoading}
+                    >
+                      {authLoading ? 'Creating Account...' : 'Create Student Account'}
+                    </button>
+                  </form>
+                )}
+              </>
             )}
           </div>
         </div>

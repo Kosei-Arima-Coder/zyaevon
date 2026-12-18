@@ -4,6 +4,7 @@ import { ADMIN_EMAIL, ADMIN_NAME } from '../../lib/constants'
 import { fmtDT, exportCsv } from '../../lib/utils'
 import DashboardLayout from './DashboardLayout'
 import PaymentComingSoon from './PaymentComingSoon'
+import PasswordRecoveryFlow from './PasswordRecoveryFlow'
 import {
   LayoutDashboard,
   BarChart3,
@@ -29,6 +30,7 @@ export default function SuperAdminDashboard({
 }) {
   const [activeNav, setActiveNav] = useState('overview')
   const [view, setView] = useState('loading') // 'loading' | 'login' | 'dash'
+  const [showRecovery, setShowRecovery] = useState(false)
   const [adminUser, setAdminUser] = useState(null)
   const [msg, setMsg] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -336,60 +338,101 @@ export default function SuperAdminDashboard({
               </p>
             </div>
 
-            {msg && (
-              <div
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: 6,
-                  background: 'rgba(220,84,84,0.15)',
-                  border: '1px solid var(--danger)',
-                  color: 'var(--danger)',
-                  fontSize: 12.5,
-                  marginBottom: 16,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
+            {showRecovery ? (
+              <PasswordRecoveryFlow
+                role="admin"
+                initialEmail={mail}
+                minPasswordLength={8}
+                onComplete={(recoveredEmail) => {
+                  setShowRecovery(false)
+                  if (recoveredEmail) setMail(recoveredEmail)
+                  setPass('')
+                  setMsg('')
                 }}
-              >
-                <AlertCircle size={15} />
-                <span>{msg}</span>
-              </div>
+                onCancel={() => {
+                  setShowRecovery(false)
+                  setMsg('')
+                }}
+                showToast={showToast}
+              />
+            ) : (
+              <>
+                {msg && (
+                  <div
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: 6,
+                      background: 'rgba(220,84,84,0.15)',
+                      border: '1px solid var(--danger)',
+                      color: 'var(--danger)',
+                      fontSize: 12.5,
+                      marginBottom: 16,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <AlertCircle size={15} />
+                    <span>{msg}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleLogin}>
+                  <div className="dash-form-group">
+                    <label className="dash-label">Administrator Email</label>
+                    <input
+                      type="email"
+                      className="dash-input"
+                      placeholder="admin@zyaevon.com"
+                      value={mail}
+                      onChange={(e) => setMail(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="dash-form-group">
+                    <label className="dash-label">Security Password</label>
+                    <input
+                      type="password"
+                      className="dash-input"
+                      placeholder="Enter administrator password"
+                      value={pass}
+                      onChange={(e) => setPass(e.target.value)}
+                      required
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+                      <button
+                        type="button"
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--brand-gold)',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          padding: '2px 0',
+                          cursor: 'pointer',
+                        }}
+                        onClick={() => {
+                          setMsg('')
+                          setShowRecovery(true)
+                        }}
+                      >
+                        Forgot Password?
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="dash-btn dash-btn-primary"
+                    style={{ width: '100%', marginTop: 8 }}
+                    disabled={submitting}
+                  >
+                    {submitting ? 'Verifying Credentials...' : 'Sign In as Super Admin'}
+                  </button>
+                </form>
+              </>
             )}
-
-            <form onSubmit={handleLogin}>
-              <div className="dash-form-group">
-                <label className="dash-label">Administrator Email</label>
-                <input
-                  type="email"
-                  className="dash-input"
-                  placeholder="admin@zyaevon.com"
-                  value={mail}
-                  onChange={(e) => setMail(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="dash-form-group">
-                <label className="dash-label">Security Password</label>
-                <input
-                  type="password"
-                  className="dash-input"
-                  placeholder="Enter administrator password"
-                  value={pass}
-                  onChange={(e) => setPass(e.target.value)}
-                  required
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="dash-btn dash-btn-primary"
-                style={{ width: '100%', marginTop: 8 }}
-                disabled={submitting}
-              >
-                {submitting ? 'Verifying Credentials...' : 'Sign In as Super Admin'}
-              </button>
-            </form>
           </div>
         </div>
       </DashboardLayout>
