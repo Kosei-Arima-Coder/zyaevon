@@ -25,6 +25,8 @@ export default function UserDashboard({
   onOpenRegister,
   onOpenVolunteer,
   showToast,
+  initialRecovery = null,
+  onRecoveryDone,
 }) {
   const [activeNav, setActiveNav] = useState('overview')
   const [user, setUser] = useState(null)
@@ -35,8 +37,10 @@ export default function UserDashboard({
 
   // Auth / Identification form state (Verified Supabase Authentication)
   const [authMode, setAuthMode] = useState('otp') // 'otp' | 'login' | 'signup'
-  const [showRecovery, setShowRecovery] = useState(false)
-  const recoveryActiveRef = useRef(false)
+  const [showRecovery, setShowRecovery] = useState(() => Boolean(initialRecovery))
+  const [recoveryStep, setRecoveryStep] = useState(() => initialRecovery?.step || 'email')
+  const [recoveryError, setRecoveryError] = useState(() => initialRecovery?.error || '')
+  const recoveryActiveRef = useRef(Boolean(initialRecovery))
   const [otpSent, setOtpSent] = useState(false)
   const [otpToken, setOtpToken] = useState('')
   const [inputEmail, setInputEmail] = useState('')
@@ -112,8 +116,10 @@ export default function UserDashboard({
     if (!supabase) return
 
     async function checkAuth() {
+      if (recoveryActiveRef.current || initialRecovery) return
       try {
         const { data } = await supabase.auth.getSession()
+        if (recoveryActiveRef.current || initialRecovery) return
         if (data?.session?.user) {
           const u = data.session.user
           setUser(u)
@@ -134,8 +140,15 @@ export default function UserDashboard({
 
     checkAuth()
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (recoveryActiveRef.current) return
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        recoveryActiveRef.current = true
+        setShowRecovery(true)
+        setRecoveryStep('reset')
+        setRecoveryError('')
+        return
+      }
+      if (recoveryActiveRef.current || initialRecovery) return
       if (session?.user) {
         const u = session.user
         setUser(u)
@@ -155,9 +168,13 @@ export default function UserDashboard({
     return () => {
       authListener?.subscription?.unsubscribe()
     }
-  }, [loadUserData])
+  }, [loadUserData, initialRecovery])
 
   if (!isOpen) return null
+
+  const isRecoveryVisible = Boolean(initialRecovery) || showRecovery
+  const activeRecoveryStep = initialRecovery ? (initialRecovery.step || 'email') : recoveryStep
+  const activeRecoveryError = initialRecovery ? (initialRecovery.error || '') : recoveryError
 
   // Verified Auth Handlers
   const handleSendOtp = async (e) => {
@@ -311,7 +328,7 @@ export default function UserDashboard({
     } catch {
       // ignore
     }
-    showToast('Signed out of Student Portal')
+    showToast('Signed out of User Dashboard')
   }
 
   const handleUpdatePassword = async (e) => {
@@ -368,12 +385,12 @@ export default function UserDashboard({
     return (
       <DashboardLayout
         role="user"
-        roleTitle="Student & Attendee Portal"
+        roleTitle="User Dashboard"
         navItems={navItems}
         activeNav={activeNav}
         onNavChange={setActiveNav}
         userEmail="Guest"
-        userName="Student Portal"
+        userName="User Dashboard"
         onClose={onClose}
       >
         <div style={{ maxWidth: 460, margin: '40px auto' }}>
@@ -396,17 +413,20 @@ export default function UserDashboard({
                 <UserIcon size={26} />
               </div>
               <h2 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 6px', color: 'var(--text-primary)' }}>
-                Access Your Student Portal
+                Access Your User Dashboard
               </h2>
               <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
                 Sign in with verified authentication to access your event passes, digital tickets, and volunteer application status.
               </p>
             </div>
 
-            {showRecovery ? (
+            {isRecoveryVisible ? (
               <PasswordRecoveryFlow
+                key={`${activeRecoveryStep}_${activeRecoveryError}`}
                 role="user"
                 initialEmail={inputEmail}
+                initialStep={activeRecoveryStep}
+                initialError={activeRecoveryError}
                 minPasswordLength={6}
                 onRecoverySessionChange={(active) => {
                   recoveryActiveRef.current = active
@@ -414,15 +434,21 @@ export default function UserDashboard({
                 onComplete={(recoveredEmail) => {
                   recoveryActiveRef.current = false
                   setShowRecovery(false)
+                  setRecoveryStep('email')
+                  setRecoveryError('')
                   setAuthMode('login')
                   if (recoveredEmail) setInputEmail(recoveredEmail)
                   setInputPass('')
                   setAuthError('')
+                  onRecoveryDone?.()
                 }}
                 onCancel={() => {
                   recoveryActiveRef.current = false
                   setShowRecovery(false)
+                  setRecoveryStep('email')
+                  setRecoveryError('')
                   setAuthError('')
+                  onRecoveryDone?.()
                 }}
                 showToast={showToast}
               />
@@ -432,6 +458,8 @@ export default function UserDashboard({
                 <div
                   style={{
                     display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 4,
                     background: 'var(--bg-secondary)',
                     padding: 4,
                     borderRadius: 8,
@@ -614,6 +642,8 @@ export default function UserDashboard({
                           }}
                           onClick={() => {
                             setAuthError('')
+                            setRecoveryStep('email')
+                            setRecoveryError('')
                             setShowRecovery(true)
                           }}
                         >
@@ -685,7 +715,7 @@ export default function UserDashboard({
                       style={{ width: '100%', marginTop: 8 }}
                       disabled={authLoading}
                     >
-                      {authLoading ? 'Creating Account...' : 'Create Student Account'}
+                      {authLoading ? 'Creating Account...' : 'Create User Account'}
                     </button>
                   </form>
                 )}
@@ -703,7 +733,7 @@ export default function UserDashboard({
       return (
         <div className="dash-loading-wrap">
           <Clock size={20} />
-          <span>Synchronizing student records...</span>
+          <span>Synchronizing account data...</span>
         </div>
       )
     }
@@ -766,7 +796,7 @@ export default function UserDashboard({
             </div>
 
             {/* Quick Overview Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 20 }}>
+            <div className="dash-grid-2">
               {/* Upcoming Registered Events */}
               <div className="dash-card">
                 <div className="dash-card-header">
@@ -903,11 +933,11 @@ export default function UserDashboard({
             <div className="dash-card-header">
               <h3 className="dash-card-title">
                 <UserIcon size={18} color="var(--brand-gold)" />
-                <span>Student & Attendee Profile</span>
+                <span>User Profile</span>
               </h3>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginBottom: 24, paddingBottom: 20, borderBottom: '1px solid var(--border-default)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 20, marginBottom: 24, paddingBottom: 20, borderBottom: '1px solid var(--border-default)' }}>
               <div
                 style={{
                   width: 72,
@@ -933,7 +963,7 @@ export default function UserDashboard({
               </div>
 
               <div>
-                <h4 style={{ margin: '0 0 4px', fontSize: 16, color: 'var(--text-primary)' }}>{userName || 'Student'}</h4>
+                <h4 style={{ margin: '0 0 4px', fontSize: 16, color: 'var(--text-primary)' }}>{userName || 'User'}</h4>
                 <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 8 }}>{userEmail}</div>
                 <label className="dash-btn dash-btn-secondary dash-btn-sm" style={{ cursor: 'pointer' }}>
                   <span>Upload Photo</span>
@@ -1005,7 +1035,7 @@ export default function UserDashboard({
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
+            <div className="dash-grid-cards">
               {events.map((e) => (
                 <div key={e.id} className="dash-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                   <div>
@@ -1120,7 +1150,7 @@ export default function UserDashboard({
                 </div>
               </div>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(280px, 100%), 1fr))', gap: 20 }}>
                 {myRegistrations.map((reg) => (
                   <div
                     key={reg.id}
@@ -1281,7 +1311,7 @@ export default function UserDashboard({
                 </h3>
               </div>
               <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                Event organizers record and verify attendance upon check-in. Once verified, volunteer service hours are automatically logged towards your student activity portfolio.
+                Event organizers record and verify attendance upon check-in. Once verified, volunteer service hours are automatically logged towards your activity portfolio.
               </p>
             </div>
           </div>
@@ -1337,7 +1367,7 @@ export default function UserDashboard({
                 onClick={handleLogout}
                 style={{ width: '100%', marginTop: 8 }}
               >
-                Sign Out of Student Portal
+                Sign Out of User Dashboard
               </button>
             </div>
           </div>
@@ -1351,7 +1381,7 @@ export default function UserDashboard({
   return (
     <DashboardLayout
       role="user"
-      roleTitle="Student & Attendee Portal"
+      roleTitle="User Dashboard"
       navItems={navItems}
       activeNav={activeNav}
       onNavChange={setActiveNav}

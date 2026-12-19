@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import { ADMIN_EMAIL, ADMIN_NAME } from '../../lib/constants'
 import { fmtDT, exportCsv } from '../../lib/utils'
@@ -27,10 +27,15 @@ export default function SuperAdminDashboard({
   isOpen,
   onClose,
   showToast,
+  initialRecovery = null,
+  onRecoveryDone,
 }) {
   const [activeNav, setActiveNav] = useState('overview')
-  const [view, setView] = useState('loading') // 'loading' | 'login' | 'dash'
-  const [showRecovery, setShowRecovery] = useState(false)
+  const [view, setView] = useState(() => (initialRecovery ? 'login' : 'loading')) // 'loading' | 'login' | 'dash'
+  const [showRecovery, setShowRecovery] = useState(() => Boolean(initialRecovery))
+  const [recoveryStep, setRecoveryStep] = useState(() => initialRecovery?.step || 'email')
+  const [recoveryError, setRecoveryError] = useState(() => initialRecovery?.error || '')
+  const recoveryActiveRef = useRef(Boolean(initialRecovery))
   const [adminUser, setAdminUser] = useState(null)
   const [msg, setMsg] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -83,6 +88,7 @@ export default function SuperAdminDashboard({
     let isMounted = true
 
     async function checkSession() {
+      if (recoveryActiveRef.current || initialRecovery) return
       if (!supabase) {
         if (isMounted) {
           setView('login')
@@ -94,7 +100,7 @@ export default function SuperAdminDashboard({
       try {
         const { data } = await supabase.auth.getSession()
         const u = data?.session?.user
-        if (!isMounted) return
+        if (!isMounted || recoveryActiveRef.current || initialRecovery) return
 
         if (u && (u.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
           setAdminUser(u)
@@ -104,7 +110,7 @@ export default function SuperAdminDashboard({
           setView('login')
         }
       } catch {
-        if (isMounted) setView('login')
+        if (isMounted && !recoveryActiveRef.current && !initialRecovery) setView('login')
       }
     }
 
@@ -113,7 +119,7 @@ export default function SuperAdminDashboard({
     return () => {
       isMounted = false
     }
-  }, [loadAllData])
+  }, [loadAllData, initialRecovery])
 
   if (!isOpen) return null
 
@@ -299,7 +305,11 @@ export default function SuperAdminDashboard({
   ]
 
   // Render Login if not authenticated
-  if (view !== 'dash') {
+  const isRecoveryVisible = Boolean(initialRecovery) || showRecovery
+  const activeRecoveryStep = initialRecovery ? (initialRecovery.step || 'email') : recoveryStep
+  const activeRecoveryError = initialRecovery ? (initialRecovery.error || '') : recoveryError
+
+  if (view !== 'dash' || isRecoveryVisible) {
     return (
       <DashboardLayout
         role="admin"
@@ -338,20 +348,34 @@ export default function SuperAdminDashboard({
               </p>
             </div>
 
-            {showRecovery ? (
+            {isRecoveryVisible ? (
               <PasswordRecoveryFlow
+                key={`${activeRecoveryStep}_${activeRecoveryError}`}
                 role="admin"
                 initialEmail={mail}
+                initialStep={activeRecoveryStep}
+                initialError={activeRecoveryError}
                 minPasswordLength={8}
+                onRecoverySessionChange={(active) => {
+                  recoveryActiveRef.current = active
+                }}
                 onComplete={(recoveredEmail) => {
+                  recoveryActiveRef.current = false
                   setShowRecovery(false)
+                  setRecoveryStep('email')
+                  setRecoveryError('')
                   if (recoveredEmail) setMail(recoveredEmail)
                   setPass('')
                   setMsg('')
+                  onRecoveryDone?.()
                 }}
                 onCancel={() => {
+                  recoveryActiveRef.current = false
                   setShowRecovery(false)
+                  setRecoveryStep('email')
+                  setRecoveryError('')
                   setMsg('')
+                  onRecoveryDone?.()
                 }}
                 showToast={showToast}
               />
@@ -414,6 +438,8 @@ export default function SuperAdminDashboard({
                         }}
                         onClick={() => {
                           setMsg('')
+                          setRecoveryStep('email')
+                          setRecoveryError('')
                           setShowRecovery(true)
                         }}
                       >
@@ -521,7 +547,7 @@ export default function SuperAdminDashboard({
             </div>
 
             {/* Quick Summary Tables */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 20 }}>
+            <div className="dash-grid-2">
               {/* Organizers Awaiting Verification */}
               <div className="dash-card">
                 <div className="dash-card-header">
@@ -809,7 +835,7 @@ export default function SuperAdminDashboard({
 
               <select
                 className="dash-select"
-                style={{ width: 'auto' }}
+                style={{ width: 'auto', maxWidth: '100%' }}
                 value={regEvFilter}
                 onChange={(e) => setRegEvFilter(e.target.value)}
               >
@@ -914,7 +940,7 @@ export default function SuperAdminDashboard({
 
               <select
                 className="dash-select"
-                style={{ width: 'auto' }}
+                style={{ width: 'auto', maxWidth: '100%' }}
                 value={volStatusFilter}
                 onChange={(e) => setVolStatusFilter(e.target.value)}
               >
@@ -926,7 +952,7 @@ export default function SuperAdminDashboard({
 
               <select
                 className="dash-select"
-                style={{ width: 'auto' }}
+                style={{ width: 'auto', maxWidth: '100%' }}
                 value={volEvFilter}
                 onChange={(e) => setVolEvFilter(e.target.value)}
               >
@@ -940,7 +966,7 @@ export default function SuperAdminDashboard({
 
               <select
                 className="dash-select"
-                style={{ width: 'auto' }}
+                style={{ width: 'auto', maxWidth: '100%' }}
                 value={volOrgFilter}
                 onChange={(e) => setVolOrgFilter(e.target.value)}
               >

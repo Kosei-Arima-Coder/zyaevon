@@ -41,7 +41,7 @@
   --button-primary: #D4AF37;
   --button-primary-text: #111315;
 
-  width: 100vw;
+  width: 100%;
   height: 100vh;
   height: 100dvh;
   display: flex;
@@ -50,6 +50,7 @@
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   overflow: hidden;
   position: relative;
+  min-width: 0;
 }
 
 /* ==========================================================================
@@ -268,6 +269,7 @@
    ========================================================================== */
 .dash-main {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -284,14 +286,16 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 24px;
-  gap: 16px;
+  gap: 12px;
   z-index: 40;
 }
 
 .dash-topbar-left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
 }
 
 .dash-menu-toggle {
@@ -300,8 +304,13 @@
   border: 1px solid var(--border-default);
   color: var(--text-primary);
   padding: 6px;
+  min-width: 36px;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
   border-radius: 6px;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .dash-page-title {
@@ -312,12 +321,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.dash-page-title > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dash-topbar-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .dash-close-btn {
@@ -352,9 +369,34 @@
    ========================================================================== */
 .dash-grid-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
   gap: 16px;
   margin-bottom: 24px;
+}
+
+.dash-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 20px;
+}
+
+.dash-grid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
+  gap: 16px;
+}
+
+.dash-form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.dash-inline-form {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
 }
 
 .dash-card {
@@ -363,6 +405,7 @@
   border-radius: 12px;
   padding: 20px;
   position: relative;
+  min-width: 0;
   transition: border-color 0.2s ease;
 }
 
@@ -644,8 +687,8 @@
 
 .dash-search-box {
   position: relative;
-  flex: 1;
-  min-width: 220px;
+  flex: 1 1 200px;
+  min-width: 0;
 }
 
 .dash-search-box svg {
@@ -706,14 +749,16 @@
 }
 
 /* ==========================================================================
-   Mobile Responsive Rules
+   Mobile & Tablet Responsive Rules
    ========================================================================== */
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   .dash-sidebar {
     position: fixed;
     top: 0;
     bottom: 0;
     left: 0;
+    width: min(270px, 84vw);
+    min-width: 0;
     transform: translateX(-100%);
     box-shadow: 4px 0 24px rgba(0, 0, 0, 0.6);
   }
@@ -723,7 +768,7 @@
   }
 
   .dash-menu-toggle {
-    display: flex;
+    display: inline-flex;
   }
 
   .dash-sidebar-backdrop {
@@ -736,14 +781,67 @@
 
 @media (max-width: 640px) {
   .dash-topbar {
-    padding: 0 16px;
+    padding: 8px 12px;
+    height: auto;
+    min-height: 56px;
+    gap: 8px;
+  }
+
+  .dash-page-title {
+    font-size: 15px;
+  }
+
+  .dash-topbar-right {
+    gap: 6px;
   }
 
   .dash-content-body {
+    padding: 14px;
+  }
+
+  .dash-card {
     padding: 16px;
   }
 
-  .dash-grid-stats {
+  .dash-card-header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .dash-grid-stats,
+  .dash-grid-2,
+  .dash-grid-cards,
+  .dash-form-row-2 {
     grid-template-columns: 1fr;
+  }
+
+  .dash-filters-row > .dash-select,
+  .dash-filters-row > .dash-input {
+    width: 100% !important;
+  }
+
+  .dash-table th,
+  .dash-table td {
+    padding: 10px 12px;
+    font-size: 12.5px;
+  }
+}
+
+@media (max-width: 440px) {
+  .dash-close-label,
+  .dash-header-action-label {
+    display: none;
+  }
+
+  .dash-close-btn {
+    padding: 6px 8px;
+  }
+
+  .dash-content-body {
+    padding: 12px;
+  }
+
+  .dash-card {
+    padding: 14px;
   }
 }

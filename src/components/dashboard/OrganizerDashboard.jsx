@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import { CAT_HUE, CAT_LIST, BLR } from '../../lib/constants'
 import { to12, to24, exportCsv, parseRoles, compressImage } from '../../lib/utils'
@@ -29,9 +29,14 @@ export default function OrganizerDashboard({
   onClose,
   showToast,
   onEventsChanged,
+  initialRecovery = null,
+  onRecoveryDone,
 }) {
   const [activeNav, setActiveNav] = useState('overview')
-  const [view, setView] = useState('loading') // 'loading' | 'login' | 'signup' | 'forgot' | 'dash'
+  const [view, setView] = useState(() => (initialRecovery ? 'forgot' : 'loading')) // 'loading' | 'login' | 'signup' | 'forgot' | 'dash'
+  const [recoveryStep, setRecoveryStep] = useState(() => initialRecovery?.step || 'email')
+  const [recoveryError, setRecoveryError] = useState(() => initialRecovery?.error || '')
+  const recoveryActiveRef = useRef(Boolean(initialRecovery))
   const [user, setUser] = useState(null)
   const [org, setOrg] = useState(null)
   const [myEvents, setMyEvents] = useState([])
@@ -162,6 +167,7 @@ export default function OrganizerDashboard({
     let isMounted = true
 
     async function init() {
+      if (recoveryActiveRef.current || initialRecovery) return
       if (!supabase) {
         if (isMounted) {
           setView('login')
@@ -172,7 +178,7 @@ export default function OrganizerDashboard({
 
       try {
         const { data } = await supabase.auth.getSession()
-        if (!isMounted) return
+        if (!isMounted || recoveryActiveRef.current || initialRecovery) return
 
         if (data && data.session && data.session.user) {
           setUser(data.session.user)
@@ -181,7 +187,7 @@ export default function OrganizerDashboard({
           setView('login')
         }
       } catch {
-        if (isMounted) setView('login')
+        if (isMounted && !recoveryActiveRef.current && !initialRecovery) setView('login')
       }
     }
 
@@ -190,7 +196,7 @@ export default function OrganizerDashboard({
     return () => {
       isMounted = false
     }
-  }, [loadOrganizer])
+  }, [loadOrganizer, initialRecovery])
 
   // Synchronize dashboard whenever status changes occur or window gains focus
   useEffect(() => {
@@ -674,7 +680,11 @@ export default function OrganizerDashboard({
   ]
 
   // Render Auth screens if not authenticated
-  if (view !== 'dash') {
+  const isRecoveryView = Boolean(initialRecovery) || view === 'forgot'
+  const activeRecoveryStep = initialRecovery ? (initialRecovery.step || 'email') : recoveryStep
+  const activeRecoveryError = initialRecovery ? (initialRecovery.error || '') : recoveryError
+
+  if (view !== 'dash' || isRecoveryView) {
     return (
       <DashboardLayout
         role="organizer"
@@ -714,7 +724,7 @@ export default function OrganizerDashboard({
               </p>
             </div>
 
-            {view === 'login' && (
+            {view === 'login' && !isRecoveryView && (
               <form onSubmit={handleLogin}>
                 <div className="dash-form-group">
                   <label className="dash-label">Email Address</label>
@@ -750,7 +760,12 @@ export default function OrganizerDashboard({
                         padding: '2px 0',
                         cursor: 'pointer',
                       }}
-                      onClick={() => { setView('forgot'); setStatusMsg(''); }}
+                      onClick={() => {
+                        setRecoveryStep('email')
+                        setRecoveryError('')
+                        setView('forgot')
+                        setStatusMsg('')
+                      }}
                     >
                       Forgot Password?
                     </button>
@@ -779,7 +794,7 @@ export default function OrganizerDashboard({
               </form>
             )}
 
-            {view === 'signup' && (
+            {view === 'signup' && !isRecoveryView && (
               <form onSubmit={handleSignup}>
                 <div className="dash-form-group">
                   <label className="dash-label">Organization / Club Name</label>
@@ -839,20 +854,34 @@ export default function OrganizerDashboard({
               </form>
             )}
 
-            {view === 'forgot' && (
+            {isRecoveryView && (
               <PasswordRecoveryFlow
+                key={`${activeRecoveryStep}_${activeRecoveryError}`}
                 role="organizer"
                 initialEmail={authMail}
+                initialStep={activeRecoveryStep}
+                initialError={activeRecoveryError}
                 minPasswordLength={8}
+                onRecoverySessionChange={(active) => {
+                  recoveryActiveRef.current = active
+                }}
                 onComplete={(recoveredEmail) => {
+                  recoveryActiveRef.current = false
                   if (recoveredEmail) setAuthMail(recoveredEmail)
                   setAuthPass('')
                   setStatusMsg('')
+                  setRecoveryStep('email')
+                  setRecoveryError('')
                   setView('login')
+                  onRecoveryDone?.()
                 }}
                 onCancel={() => {
+                  recoveryActiveRef.current = false
                   setStatusMsg('')
+                  setRecoveryStep('email')
+                  setRecoveryError('')
                   setView('login')
+                  onRecoveryDone?.()
                 }}
                 showToast={showToast}
               />
@@ -1199,7 +1228,7 @@ export default function OrganizerDashboard({
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div className="dash-form-row-2">
                 <div className="dash-form-group">
                   <label className="dash-label">Category *</label>
                   <select
@@ -1243,7 +1272,7 @@ export default function OrganizerDashboard({
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div className="dash-form-row-2">
                 <div className="dash-form-group">
                   <label className="dash-label">Date *</label>
                   <input
@@ -1405,11 +1434,11 @@ export default function OrganizerDashboard({
                 <span>Registered Attendees</span>
               </h3>
 
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%' }}>
                 {myEvents.length > 0 && (
                   <select
                     className="dash-select"
-                    style={{ width: 'auto' }}
+                    style={{ width: 'auto', maxWidth: '100%' }}
                     value={selectedEventId || (currentEvent ? currentEvent.id : '')}
                     onChange={(e) => setSelectedEventId(e.target.value)}
                   >
@@ -1482,11 +1511,11 @@ export default function OrganizerDashboard({
                 <span>Volunteer Applications Review</span>
               </h3>
 
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', maxWidth: '100%' }}>
                 {myEvents.length > 0 && (
                   <select
                     className="dash-select"
-                    style={{ width: 'auto' }}
+                    style={{ width: 'auto', maxWidth: '100%' }}
                     value={selectedEventId || (volEvent ? volEvent.id : '')}
                     onChange={(e) => setSelectedEventId(e.target.value)}
                   >
@@ -1500,7 +1529,7 @@ export default function OrganizerDashboard({
 
                 <select
                   className="dash-select"
-                  style={{ width: 'auto' }}
+                  style={{ width: 'auto', maxWidth: '100%' }}
                   value={volStatusFilter}
                   onChange={(e) => setVolStatusFilter(e.target.value)}
                 >
@@ -1625,7 +1654,7 @@ export default function OrganizerDashboard({
                     className="dash-select"
                     value={selectedEventId || (attEvent ? attEvent.id : '')}
                     onChange={(e) => setSelectedEventId(e.target.value)}
-                    style={{ minWidth: 220 }}
+                    style={{ width: 'auto', maxWidth: '100%' }}
                   >
                     {myEvents.map((e) => (
                       <option key={e.id} value={e.id}>
@@ -1664,14 +1693,14 @@ export default function OrganizerDashboard({
                   </div>
 
                   {/* Ticket Scanning Input */}
-                  <form onSubmit={(e) => handleCheckInTicket(e, attEvent)} style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+                  <form onSubmit={(e) => handleCheckInTicket(e, attEvent)} className="dash-inline-form">
                     <input
                       type="text"
                       className="dash-input"
                       placeholder="Enter Ticket UUID or pass ID (e.g. ZY-PASS-102)"
                       value={ticketInput}
                       onChange={(e) => setTicketInput(e.target.value)}
-                      style={{ maxWidth: 420 }}
+                      style={{ flex: '1 1 220px', maxWidth: 420 }}
                     />
                     <button
                       type="submit"
@@ -1872,7 +1901,7 @@ export default function OrganizerDashboard({
             type="button"
           >
             <PlusCircle size={14} />
-            <span>Create Event</span>
+            <span className="dash-header-action-label">Create Event</span>
           </button>
         )
       }

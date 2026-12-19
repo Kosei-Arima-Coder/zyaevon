@@ -11,32 +11,92 @@ import {
 } from 'lucide-react'
 
 const RESEND_COOLDOWN_SEC = 60
-const MAX_VERIFY_ATTEMPTS = 5
-const LOCKOUT_COOLDOWN_SEC = 60
+
+function buildRecoveryRedirectUrl(role) {
+  const basePath = (import.meta.env.BASE_URL || '/zyaevon/').replace(/\/$/, '')
+  if (role === 'admin') {
+    return `${window.location.origin}${basePath}/admin?recovery=admin`
+  }
+  return `${window.location.origin}${basePath}/?recovery=${role}`
+}
 
 export default function PasswordRecoveryFlow({
   role = 'user', // 'user' | 'organizer' | 'admin'
   initialEmail = '',
+  initialStep = 'email', // 'email' | 'sent' | 'reset' | 'success'
+  initialError = '',
   minPasswordLength = role === 'user' ? 6 : 8,
   onRecoverySessionChange,
   onComplete,
   onCancel,
   showToast,
 }) {
-  const [step, setStep] = useState('email') // 'email' | 'verify' | 'reset' | 'success'
+  const [step, setStep] = useState(initialStep)
   const [email, setEmail] = useState(() => initialEmail.trim())
-  const [otpCode, setOtpCode] = useState('')
   const [verified, setVerified] = useState(false)
+  const [checkingSession, setCheckingSession] = useState(initialStep === 'reset')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
 
   const [loading, setLoading] = useState(false)
-  const [errorMsg, setErrorMsg] = useState('')
+  const [errorMsg, setErrorMsg] = useState(initialError)
   const [infoMsg, setInfoMsg] = useState('')
-
   const [resendWait, setResendWait] = useState(0)
-  const [failedAttempts, setFailedAttempts] = useState(0)
-  const [lockWait, setLockWait] = useState(0)
+
+  // Verify recovery session when arriving from a Supabase recovery email link
+  useEffect(() => {
+    if (step !== 'reset') return undefined
+
+    let active = true
+
+    async function verifyRecoverySession() {
+      if (!supabase) {
+        await Promise.resolve()
+        if (active) {
+          setCheckingSession(false)
+          setVerified(false)
+          setErrorMsg('Authentication service is unavailable.')
+          setStep('email')
+        }
+        return
+      }
+
+      onRecoverySessionChange?.(true)
+
+      try {
+        const { data, error } = await supabase.auth.getSession()
+        if (!active) return
+
+        if (error || !data?.session?.user) {
+          onRecoverySessionChange?.(false)
+          setVerified(false)
+          setErrorMsg('Your recovery link is invalid or has expired. Please request a new recovery link.')
+          setStep('email')
+        } else {
+          const recoveredEmail = data.session.user.email || ''
+          if (recoveredEmail) setEmail(recoveredEmail)
+          setVerified(true)
+          setErrorMsg('')
+          setInfoMsg('Recovery link verified. Enter your new password below.')
+        }
+      } catch {
+        if (active) {
+          onRecoverySessionChange?.(false)
+          setVerified(false)
+          setErrorMsg('Could not verify your recovery link. Please request a new one.')
+          setStep('email')
+        }
+      } finally {
+        if (active) setCheckingSession(false)
+      }
+    }
+
+    verifyRecoverySession()
+
+    return () => {
+      active = false
+    }
+  }, [step, onRecoverySessionChange])
 
   // Resend cooldown timer
   useEffect(() => {
@@ -47,16 +107,7 @@ export default function PasswordRecoveryFlow({
     return () => clearTimeout(timer)
   }, [resendWait])
 
-  // Failed attempt lockout timer
-  useEffect(() => {
-    if (lockWait <= 0) return undefined
-    const timer = setTimeout(() => {
-      setLockWait((prev) => Math.max(0, prev - 1))
-    }, 1000)
-    return () => clearTimeout(timer)
-  }, [lockWait])
-
-  // Automatic redirect to login screen after Step 5 success
+  // Automatic redirect to login screen after success
   useEffect(() => {
     if (step !== 'success') return undefined
     const timer = setTimeout(() => {
@@ -70,9 +121,9 @@ export default function PasswordRecoveryFlow({
       ? 'Super Admin'
       : role === 'organizer'
         ? 'Organizer'
-        : 'Student Portal'
+        : 'User Dashboard'
 
-  const sendRecoveryCode = async (targetEmail, isResend = false) => {
+  const sendRecoveryLink = async (targetEmail, isResend = false) => {
     const cleanEmail = targetEmail.trim().toLowerCase()
     if (!cleanEmail || !/\S+@\S+\.\S+/.test(cleanEmail)) {
       setErrorMsg('Please enter a valid email address.')
@@ -83,7 +134,7 @@ export default function PasswordRecoveryFlow({
       return
     }
     if (resendWait > 0) {
-      setErrorMsg(`Please wait ${resendWait}s before requesting another code.`)
+      setErrorMsg(`Please wait ${resendWait}s before requesting another link.`)
       return
     }
 
@@ -92,32 +143,39 @@ export default function PasswordRecoveryFlow({
     setInfoMsg('')
 
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail)
+      try {
+        sessionStorage.setItem('zy_recovery_role', role)
+      } catch {
+        // Ignore storage errors
+      }
+
+      const redirectTo = buildRecoveryRedirectUrl(role)
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo,
+      })
+
       if (error) {
         const isRateLimit =
           error.status === 429 ||
           /rate|limit|security purposes|too many|seconds/i.test(error.message || '')
         if (isRateLimit) {
           setResendWait(RESEND_COOLDOWN_SEC)
-          setErrorMsg('Please wait before requesting another verification code.')
+          setErrorMsg('Please wait before requesting another recovery email.')
           return
         }
       }
 
       // Generic confirmation to prevent email-account enumeration
       setEmail(cleanEmail)
-      setOtpCode('')
-      setFailedAttempts(0)
-      setLockWait(0)
       setResendWait(RESEND_COOLDOWN_SEC)
       setInfoMsg(
         isResend
-          ? 'If an account exists for that email, a new verification code has been sent.'
-          : 'If an account exists for that email, a recovery verification code has been sent. Check your inbox and spam folder.'
+          ? 'If an account exists for that email, a new recovery link has been sent.'
+          : 'If an account exists for that email, a password recovery link has been sent. Open the link in your email to set a new password.'
       )
-      setStep('verify')
+      setStep('sent')
       if (showToast) {
-        showToast('Recovery request submitted. Check your inbox.')
+        showToast('Recovery email requested. Check your inbox.')
       }
     } catch {
       setErrorMsg('Unable to process request right now. Please try again shortly.')
@@ -128,69 +186,14 @@ export default function PasswordRecoveryFlow({
 
   const handleStep1Submit = async (e) => {
     e.preventDefault()
-    await sendRecoveryCode(email, false)
-  }
-
-  const handleVerifyCode = async (e) => {
-    e.preventDefault()
-    if (lockWait > 0) {
-      setErrorMsg(`Too many failed attempts. Wait ${lockWait}s or request a new code.`)
-      return
-    }
-    const cleanCode = otpCode.trim()
-    if (!cleanCode || cleanCode.length < 6) {
-      setErrorMsg('Enter the verification code sent to your email.')
-      return
-    }
-    if (!supabase) {
-      setErrorMsg('Authentication service is unavailable.')
-      return
-    }
-
-    setLoading(true)
-    setErrorMsg('')
-
-    try {
-      onRecoverySessionChange?.(true)
-      const { data, error } = await supabase.auth.verifyOtp({
-        email: email.trim().toLowerCase(),
-        token: cleanCode,
-        type: 'recovery',
-      })
-
-      if (error || !data?.session) {
-        onRecoverySessionChange?.(false)
-        const nextAttempts = failedAttempts + 1
-        setFailedAttempts(nextAttempts)
-        if (nextAttempts >= MAX_VERIFY_ATTEMPTS) {
-          setLockWait(LOCKOUT_COOLDOWN_SEC)
-          setOtpCode('')
-          setErrorMsg('Too many failed attempts. Please wait 60 seconds or request a new verification code.')
-        } else {
-          setErrorMsg('Invalid or expired verification code. Please check the code and try again.')
-        }
-        return
-      }
-
-      setVerified(true)
-      setOtpCode('')
-      setFailedAttempts(0)
-      setLockWait(0)
-      setInfoMsg('Email verified. Enter your new password below.')
-      setStep('reset')
-    } catch {
-      onRecoverySessionChange?.(false)
-      setErrorMsg('Verification failed. Please check your code and try again.')
-    } finally {
-      setLoading(false)
-    }
+    await sendRecoveryLink(email, false)
   }
 
   const handleChangePassword = async (e) => {
     e.preventDefault()
     if (!verified) {
-      setErrorMsg('Email verification is required before updating your password.')
-      setStep('verify')
+      setErrorMsg('Please open a valid recovery link from your email first.')
+      setStep('email')
       return
     }
     if (!newPassword || newPassword.length < minPasswordLength) {
@@ -212,13 +215,18 @@ export default function PasswordRecoveryFlow({
     try {
       const { error } = await supabase.auth.updateUser({ password: newPassword })
       if (error) {
-        setErrorMsg(error.message || 'Could not update password. Please request a new code.')
+        setErrorMsg(error.message || 'Could not update password. Please request a new recovery link.')
         return
       }
 
-      // Clear sensitive inputs and end temporary recovery session before redirecting to login
+      // Clear sensitive inputs and end temporary recovery session before returning to login
       setNewPassword('')
       setConfirmPassword('')
+      try {
+        sessionStorage.removeItem('zy_recovery_role')
+      } catch {
+        // Ignore storage errors
+      }
       await supabase.auth.signOut()
       onRecoverySessionChange?.(false)
       setVerified(false)
@@ -238,13 +246,17 @@ export default function PasswordRecoveryFlow({
       try {
         await supabase.auth.signOut()
       } catch {
-        // ignore signOut cleanup error
+        // Ignore signOut cleanup error
       }
+    }
+    try {
+      sessionStorage.removeItem('zy_recovery_role')
+    } catch {
+      // Ignore storage errors
     }
     onRecoverySessionChange?.(false)
     setNewPassword('')
     setConfirmPassword('')
-    setOtpCode('')
     onCancel?.()
   }
 
@@ -268,7 +280,7 @@ export default function PasswordRecoveryFlow({
         </div>
         {step !== 'success' && (
           <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            {step === 'email' ? 'Step 1 of 3' : step === 'verify' ? 'Step 2 of 3' : 'Step 3 of 3'}
+            {step === 'email' ? 'Step 1 of 3' : step === 'sent' ? 'Step 2 of 3' : 'Step 3 of 3'}
           </span>
         )}
       </div>
@@ -341,7 +353,7 @@ export default function PasswordRecoveryFlow({
             disabled={loading}
           >
             <Mail size={15} />
-            <span>{loading ? 'Sending Verification Code...' : 'Send Verification Code'}</span>
+            <span>{loading ? 'Sending Recovery Link...' : 'Send Recovery Link'}</span>
           </button>
 
           <button
@@ -357,39 +369,11 @@ export default function PasswordRecoveryFlow({
         </form>
       )}
 
-      {step === 'verify' && (
-        <form onSubmit={handleVerifyCode}>
-          <div className="dash-form-group">
-            <label className="dash-label" htmlFor={`rec-otp-${role}`}>
-              Verification Code
-            </label>
-            <input
-              id={`rec-otp-${role}`}
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              className="dash-input"
-              placeholder="Enter the code from your email"
-              maxLength={12}
-              value={otpCode}
-              onChange={(e) => setOtpCode(e.target.value)}
-              required
-              autoFocus
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="dash-btn dash-btn-primary"
-            style={{ width: '100%', marginTop: 8 }}
-            disabled={loading || lockWait > 0}
-          >
-            {loading
-              ? 'Verifying...'
-              : lockWait > 0
-                ? `Locked (${lockWait}s)`
-                : 'Verify Code'}
-          </button>
+      {step === 'sent' && (
+        <div>
+          <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+            Click the password reset link sent to <b style={{ color: 'var(--text-primary)' }}>{email}</b>. It will bring you directly back here to choose a new password.
+          </p>
 
           <div
             style={{
@@ -403,11 +387,11 @@ export default function PasswordRecoveryFlow({
               type="button"
               className="dash-btn dash-btn-secondary dash-btn-sm"
               style={{ flex: 1, minWidth: 130 }}
-              onClick={() => sendRecoveryCode(email, true)}
+              onClick={() => sendRecoveryLink(email, true)}
               disabled={loading || resendWait > 0}
             >
               <RefreshCw size={13} />
-              <span>{resendWait > 0 ? `Resend (${resendWait}s)` : 'Resend Code'}</span>
+              <span>{resendWait > 0 ? `Resend (${resendWait}s)` : 'Resend Link'}</span>
             </button>
             <button
               type="button"
@@ -427,73 +411,79 @@ export default function PasswordRecoveryFlow({
           <button
             type="button"
             className="dash-btn dash-btn-secondary"
-            style={{ width: '100%', marginTop: 8 }}
+            style={{ width: '100%', marginTop: 10 }}
             onClick={handleCancelFlow}
             disabled={loading}
           >
             <ArrowLeft size={15} />
             <span>Back to Sign In</span>
           </button>
-        </form>
+        </div>
       )}
 
-      {step === 'reset' && verified && (
-        <form onSubmit={handleChangePassword}>
-          <div className="dash-form-group">
-            <label className="dash-label" htmlFor={`rec-pass-${role}`}>
-              New Password (min. {minPasswordLength} characters)
-            </label>
-            <input
-              id={`rec-pass-${role}`}
-              type="password"
-              autoComplete="new-password"
-              className="dash-input"
-              placeholder="Enter new password"
-              minLength={minPasswordLength}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-              autoFocus
-            />
+      {step === 'reset' && (
+        checkingSession ? (
+          <div className="dash-loading-wrap" style={{ padding: '24px 0' }}>
+            <span>Verifying recovery link...</span>
           </div>
+        ) : verified ? (
+          <form onSubmit={handleChangePassword}>
+            <div className="dash-form-group">
+              <label className="dash-label" htmlFor={`rec-pass-${role}`}>
+                New Password (min. {minPasswordLength} characters)
+              </label>
+              <input
+                id={`rec-pass-${role}`}
+                type="password"
+                autoComplete="new-password"
+                className="dash-input"
+                placeholder="Enter new password"
+                minLength={minPasswordLength}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+                autoFocus
+              />
+            </div>
 
-          <div className="dash-form-group">
-            <label className="dash-label" htmlFor={`rec-confirm-${role}`}>
-              Confirm New Password
-            </label>
-            <input
-              id={`rec-confirm-${role}`}
-              type="password"
-              autoComplete="new-password"
-              className="dash-input"
-              placeholder="Re-enter new password"
-              minLength={minPasswordLength}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-            />
-          </div>
+            <div className="dash-form-group">
+              <label className="dash-label" htmlFor={`rec-confirm-${role}`}>
+                Confirm New Password
+              </label>
+              <input
+                id={`rec-confirm-${role}`}
+                type="password"
+                autoComplete="new-password"
+                className="dash-input"
+                placeholder="Re-enter new password"
+                minLength={minPasswordLength}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+              />
+            </div>
 
-          <button
-            type="submit"
-            className="dash-btn dash-btn-primary"
-            style={{ width: '100%', marginTop: 8 }}
-            disabled={loading}
-          >
-            <Lock size={15} />
-            <span>{loading ? 'Updating Password...' : 'Update Password'}</span>
-          </button>
+            <button
+              type="submit"
+              className="dash-btn dash-btn-primary"
+              style={{ width: '100%', marginTop: 8 }}
+              disabled={loading}
+            >
+              <Lock size={15} />
+              <span>{loading ? 'Updating Password...' : 'Update Password'}</span>
+            </button>
 
-          <button
-            type="button"
-            className="dash-btn dash-btn-secondary"
-            style={{ width: '100%', marginTop: 8 }}
-            onClick={handleCancelFlow}
-            disabled={loading}
-          >
-            Cancel
-          </button>
-        </form>
+            <button
+              type="button"
+              className="dash-btn dash-btn-secondary"
+              style={{ width: '100%', marginTop: 8 }}
+              onClick={handleCancelFlow}
+              disabled={loading}
+            >
+              Cancel
+            </button>
+          </form>
+        ) : null
       )}
 
       {step === 'success' && (

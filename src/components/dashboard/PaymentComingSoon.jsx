@@ -270,7 +270,7 @@ export default function PaymentComingSoon({ role = 'user' }) {
         </div>
 
         {/* Feature Highlights Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: 12 }}>
           {config.features.map((feat, idx) => (
             <div
               key={idx}

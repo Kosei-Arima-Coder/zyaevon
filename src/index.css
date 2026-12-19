@@ -8,6 +8,8 @@ html, body {
   background: #050608;
   color: #c9d0da;
   min-height: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 #root {

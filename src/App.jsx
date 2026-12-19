@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
-import { Routes, Route, useNavigate } from 'react-router-dom'
+import { Routes, Route, useNavigate, useLocation } from 'react-router-dom'
 import './App.css'
 import { supabase } from './lib/supabase'
 import { DEFAULT_EVENTS } from './lib/constants'
@@ -17,8 +17,65 @@ import AdminModal from './components/AdminModal'
 import UserDashboard from './components/dashboard/UserDashboard'
 import Toast from './components/Toast'
 
+function readInitialRecoveryState() {
+  try {
+    const search = new URLSearchParams(window.location.search)
+    const hashRaw = window.location.hash ? window.location.hash.replace(/^#/, '') : ''
+    const hash = new URLSearchParams(hashRaw)
+
+    const paramRole = search.get('recovery')
+    const validParamRole = ['user', 'organizer', 'admin'].includes(paramRole) ? paramRole : null
+
+    const isRecoveryHash = hash.get('type') === 'recovery'
+    const urlError =
+      hash.get('error_description') ||
+      search.get('error_description') ||
+      hash.get('error') ||
+      search.get('error')
+    const errorCode = hash.get('error_code') || search.get('error_code')
+    const isRecoveryError = Boolean(
+      urlError && (validParamRole || errorCode === 'otp_expired' || /expired|invalid|recovery/i.test(urlError))
+    )
+
+    let storedRole = null
+    try {
+      const s = sessionStorage.getItem('zy_recovery_role')
+      if (['user', 'organizer', 'admin'].includes(s)) storedRole = s
+    } catch {
+      // Ignore storage errors
+    }
+
+    const basePath = (import.meta.env.BASE_URL || '/zyaevon/').replace(/\/$/, '')
+    const isOnAdminRoute =
+      window.location.pathname === `${basePath}/admin` ||
+      window.location.pathname.endsWith('/admin')
+
+    const resolvedRole = validParamRole || storedRole || (isOnAdminRoute ? 'admin' : 'user')
+
+    return {
+      hasRecoveryHash: isRecoveryHash,
+      hasRecoveryError: isRecoveryError,
+      resolvedRole,
+      hasUrlParams: Boolean(validParamRole || isRecoveryHash || isRecoveryError),
+      errorMessage: isRecoveryError
+        ? 'Your recovery link is invalid or has expired. Please request a new recovery link.'
+        : '',
+    }
+  } catch {
+    return {
+      hasRecoveryHash: false,
+      hasRecoveryError: false,
+      resolvedRole: 'user',
+      hasUrlParams: false,
+      errorMessage: '',
+    }
+  }
+}
+
 export default function App() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const [initialRecovery] = useState(() => readInitialRecoveryState())
   const [events, setEvents] = useState(() => {
     try {
       const cached = localStorage.getItem('zx_cache')
@@ -43,8 +100,23 @@ export default function App() {
 
   // Modals state
   const [regModal, setRegModal] = useState({ isOpen: false, event: null, mode: 'attend' })
-  const [userModalOpen, setUserModalOpen] = useState(false)
-  const [orgModalOpen, setOrgModalOpen] = useState(false)
+  const [userModalOpen, setUserModalOpen] = useState(() => (
+    (initialRecovery.hasRecoveryHash || initialRecovery.hasRecoveryError) &&
+    initialRecovery.resolvedRole === 'user'
+  ))
+  const [orgModalOpen, setOrgModalOpen] = useState(() => (
+    (initialRecovery.hasRecoveryHash || initialRecovery.hasRecoveryError) &&
+    initialRecovery.resolvedRole === 'organizer'
+  ))
+  const [recoveryTarget, setRecoveryTarget] = useState(() => {
+    if (initialRecovery.hasRecoveryHash) {
+      return { role: initialRecovery.resolvedRole, step: 'reset', error: '' }
+    }
+    if (initialRecovery.hasRecoveryError) {
+      return { role: initialRecovery.resolvedRole, step: 'email', error: initialRecovery.errorMessage }
+    }
+    return null
+  })
 
   // Toast state
   const [toast, setToast] = useState({ message: '', isVisible: false })
@@ -174,10 +246,58 @@ export default function App() {
 
     fetchOnMount()
 
+    const cleanRecoveryUrl = () => {
+      if (!initialRecovery.hasUrlParams) return
+      try {
+        const url = new URL(window.location.href)
+        url.searchParams.delete('recovery')
+        url.searchParams.delete('error')
+        url.searchParams.delete('error_code')
+        url.searchParams.delete('error_description')
+        window.history.replaceState(null, '', url.pathname + url.search)
+      } catch {
+        // Ignore history errors
+      }
+    }
+
+    if (supabase) {
+      if (initialRecovery.hasUrlParams) {
+        supabase.auth.getSession().finally(() => {
+          if (active) cleanRecoveryUrl()
+        })
+      }
+
+      const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+        if (!active || event !== 'PASSWORD_RECOVERY') return
+
+        let targetRole = initialRecovery.resolvedRole
+        if (!['user', 'organizer', 'admin'].includes(targetRole)) {
+          targetRole = location.pathname === '/admin' ? 'admin' : 'user'
+        }
+
+        setRecoveryTarget({ role: targetRole, step: 'reset', error: '' })
+        if (targetRole === 'admin') {
+          if (location.pathname !== '/admin') {
+            navigate('/admin', { replace: true })
+          }
+        } else if (targetRole === 'organizer') {
+          setOrgModalOpen(true)
+        } else {
+          setUserModalOpen(true)
+        }
+        cleanRecoveryUrl()
+      })
+
+      return () => {
+        active = false
+        authListener?.subscription?.unsubscribe()
+      }
+    }
+
     return () => {
       active = false
     }
-  }, [])
+  }, [initialRecovery, location.pathname, navigate])
 
   // Filtered events
   const filteredEvents = useMemo(() => {
@@ -286,20 +406,30 @@ export default function App() {
       {userModalOpen && (
         <UserDashboard
           isOpen={userModalOpen}
-          onClose={() => setUserModalOpen(false)}
+          onClose={() => {
+            setUserModalOpen(false)
+            if (recoveryTarget?.role === 'user') setRecoveryTarget(null)
+          }}
           events={events}
           onOpenRegister={handleOpenRegister}
           onOpenVolunteer={handleOpenVolunteer}
           showToast={showToast}
+          initialRecovery={recoveryTarget?.role === 'user' ? recoveryTarget : null}
+          onRecoveryDone={() => setRecoveryTarget(null)}
         />
       )}
 
       {orgModalOpen && (
         <OrganizerModal
           isOpen={orgModalOpen}
-          onClose={() => setOrgModalOpen(false)}
+          onClose={() => {
+            setOrgModalOpen(false)
+            if (recoveryTarget?.role === 'organizer') setRecoveryTarget(null)
+          }}
           showToast={showToast}
           onEventsChanged={loadRemoteEvents}
+          initialRecovery={recoveryTarget?.role === 'organizer' ? recoveryTarget : null}
+          onRecoveryDone={() => setRecoveryTarget(null)}
         />
       )}
 
@@ -315,8 +445,13 @@ export default function App() {
           <>
             <AdminModal
               isOpen={true}
-              onClose={() => navigate('/', { replace: true })}
+              onClose={() => {
+                if (recoveryTarget?.role === 'admin') setRecoveryTarget(null)
+                navigate('/', { replace: true })
+              }}
               showToast={showToast}
+              initialRecovery={recoveryTarget?.role === 'admin' ? recoveryTarget : null}
+              onRecoveryDone={() => setRecoveryTarget(null)}
             />
             <Toast message={toast.message} isVisible={toast.isVisible} />
           </>

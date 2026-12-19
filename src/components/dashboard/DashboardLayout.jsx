@@ -50,7 +50,7 @@ export default function DashboardLayout({
       default:
         return (
           <span className="dash-role-pill" style={{ color: '#AEB4BA', borderColor: 'rgba(174,180,186,0.4)' }}>
-            Student Portal
+            User Dashboard
           </span>
         )
     }
@@ -180,7 +180,7 @@ export default function DashboardLayout({
                       position: 'absolute',
                       right: 0,
                       top: '120%',
-                      width: 260,
+                      width: 'min(260px, calc(100vw - 24px))',
                       background: 'var(--bg-card)',
                       border: '1px solid var(--border-default)',
                       borderRadius: 8,
@@ -206,9 +206,10 @@ export default function DashboardLayout({
                   onClick={onClose}
                   type="button"
                   title="Return to Public Website"
+                  aria-label="Return to Public Website"
                 >
                   <X size={15} />
-                  <span>Exit</span>
+                  <span className="dash-close-label">Exit</span>
                 </button>
               )}
             </div>
